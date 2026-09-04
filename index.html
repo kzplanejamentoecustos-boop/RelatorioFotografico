@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relatório Fotográfico</title>
+<style>
+  :root{
+    --bg:#eef0f3; --surface:#ffffff; --text:#1a1d23; --text-muted:#6b7280;
+    --border:#d7dae0; --accent:#1d4ed8; --accent-hover:#1741ab; --danger:#dc2626;
+    --danger-hover:#b91c1c; --toolbar-bg:#1f2530; --toolbar-text:#f3f4f6;
+    --toolbar-muted:#9aa3b2; --modal-overlay:rgba(15,18,25,0.55); --input-hover:#f2f4f7;
+  }
+  *{box-sizing:border-box;}
+  body{ margin:0; background:var(--bg); color:var(--text); font-family:Arial,Helvetica,sans-serif; }
+
+  /* ---------- TOOLBAR ---------- */
+  .toolbar{
+    position:sticky; top:0; z-index:20; background:var(--toolbar-bg); color:var(--toolbar-text);
+    display:flex; align-items:center; gap:8px; padding:10px 16px; flex-wrap:wrap;
+  }
+  .toolbar h1{ font-size:14px; font-weight:700; margin:0 16px 0 0; white-space:nowrap; }
+  .btn{
+    font-family:inherit; font-size:12.5px; font-weight:600; border:1px solid transparent;
+    border-radius:6px; padding:7px 12px; cursor:pointer; background:#333a47; color:#fff;
+    display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .btn:hover{ background:#3d4553; }
+  .btn.primary{ background:var(--accent); }
+  .btn.primary:hover{ background:var(--accent-hover); }
+  .btn.danger{ background:var(--danger); }
+  .btn.danger:hover{ background:var(--danger-hover); }
+  .btn:disabled{ opacity:0.5; cursor:not-allowed; }
+  .toolbar-spacer{ flex:1; }
+  .status-text{ font-size:11.5px; color:var(--toolbar-muted); white-space:nowrap; }
+
+  /* ---------- PAGES ---------- */
+  .pages-wrapper{ overflow-x:auto; padding:24px 12px 80px; }
+  .page{
+    width:210mm; min-height:297mm; margin:0 auto 28px; padding:12.7mm; background:#fff; color:#000;
+    box-shadow:0 2px 10px rgba(0,0,0,0.25); position:relative;
+  }
+  table.header-table{ width:100%; border-collapse:collapse; margin-bottom:4mm; }
+  table.header-table td{ border:1px solid #000; padding:5px 7px; vertical-align:middle; position:relative; }
+  .col-logo{ width:24%; text-align:center; }
+  .col-titulo{ width:48%; text-align:center; font-weight:bold; font-size:12pt; }
+  .col-info{ width:28%; text-align:center; font-weight:bold; font-size:9pt; }
+
+  .logo-box{ position:relative; height:15mm; display:flex; align-items:center; justify-content:center; }
+  .logo-box img{ max-width:100%; max-height:15mm; object-fit:contain; }
+  .logo-placeholder{ font-size:7.5pt; font-style:italic; color:#9a9a9a; }
+  .logo-edit-btn{
+    position:absolute; bottom:1px; right:1px; font-size:7.5pt; background:var(--accent); color:#fff;
+    border:none; border-radius:3px; padding:1px 4px; cursor:pointer; line-height:1.4;
+  }
+
+  .field-input{
+    width:100%; border:none; background:transparent; text-align:center; font-family:inherit;
+    font-weight:bold; color:#000; padding:1px 2px; border-radius:3px; cursor:text;
+    white-space:pre-wrap; word-break:break-word; overflow-wrap:break-word; min-height:1.2em;
+  }
+  .field-input:hover, .field-input:focus{ background:var(--input-hover); outline:1px dashed #999; }
+  .col-titulo .field-input{ font-size:12pt; }
+  .col-info .field-input{ font-size:9pt; margin:1px 0; }
+  .field-label{ font-size:7.5pt; font-weight:normal; text-decoration:underline; display:block; }
+
+  h1.titulo-relatorio{
+    text-align:center; font-size:14pt; font-weight:bold; border-bottom:2px solid #000;
+    padding-bottom:6px; margin:6mm 0 6mm;
+  }
+
+  table.photo-grid{ width:100%; border-collapse:collapse; }
+  .photo-cell{
+    border:1px solid #000; background:#fafafa; text-align:center; vertical-align:middle;
+    width:50%; height:58mm; position:relative; padding:0; overflow:hidden;
+  }
+  .photo-cell img{ width:100%; height:100%; display:block; object-fit:cover; object-position:50% 50%; cursor:grab; touch-action:none; user-select:none; -webkit-user-drag:none; }
+  .photo-cell img:active{ cursor:grabbing; }
+  .photo-drag-hint{
+    position:absolute; left:0; right:0; bottom:0; text-align:center; font-size:8pt; color:#fff;
+    background:rgba(0,0,0,0.45); padding:2px 0; opacity:0; transition:opacity .15s; pointer-events:none;
+  }
+  .photo-cell:hover .photo-drag-hint{ opacity:1; }
+  .photo-empty{ color:#aaa; font-style:italic; font-size:9pt; }
+  .photo-remove{
+    position:absolute; top:3px; right:3px; background:var(--danger); color:#fff; border:none;
+    border-radius:50%; width:20px; height:20px; line-height:18px; font-size:12px; cursor:pointer; z-index:2;
+  }
+  .caption-cell{ border-left:1px solid #000; border-right:1px solid #000; border-bottom:1px solid #000; padding:3px 6px; }
+  .caption-cell .field-input{ font-weight:normal; text-align:left; font-size:9pt; }
+  .caption-cell .field-input:empty:before{ content: attr(data-placeholder); color:#bbb; font-style:italic; }
+
+  .page-footer{
+    position:absolute; bottom:12.7mm; left:12.7mm; right:12.7mm; text-align:center; font-size:8pt;
+    color:#595959; border-top:1px solid #999; padding-top:4px;
+  }
+
+  .no-print.add-photo-row{ text-align:center; margin:14px 0 30px; }
+
+  /* ---------- MODAL ---------- */
+  .modal-overlay{
+    position:fixed; inset:0; background:var(--modal-overlay); display:flex; align-items:center;
+    justify-content:center; z-index:100; padding:20px;
+  }
+  .modal{
+    background:var(--surface); color:var(--text); border-radius:10px; padding:20px; width:100%;
+    max-width:640px; max-height:85vh; overflow-y:auto;
+  }
+  .modal h2{ margin:0 0 14px; font-size:16px; }
+  .modal-close{ float:right; background:none; border:none; color:var(--text-muted); font-size:16px; cursor:pointer; }
+  .report-row{
+    display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--border);
+  }
+  .report-row input[type=text]{
+    flex:1; min-width:0; font-family:inherit; font-size:13px; padding:6px 8px; border-radius:6px;
+    border:1px solid var(--border); background:var(--surface); color:var(--text);
+  }
+  .report-row .meta{ font-size:11px; color:var(--text-muted); white-space:nowrap; }
+  .empty-msg{ color:var(--text-muted); font-size:13px; padding:16px 0; text-align:center; }
+  .logo-upload-row{ display:flex; align-items:center; gap:12px; margin-bottom:14px; }
+  .logo-upload-row .preview{
+    width:120px; height:50px; border:1px dashed var(--border); display:flex; align-items:center;
+    justify-content:center; background:#f6f6f6; border-radius:6px; overflow:hidden;
+  }
+  .logo-upload-row .preview img{ max-width:100%; max-height:100%; object-fit:contain; }
+
+  @media print{
+    .toolbar, .no-print{ display:none !important; }
+    .pages-wrapper{ padding:0; }
+    .page{ box-shadow:none; margin:0; }
+  }
+  body.exporting-pdf .no-print{ display:none !important; }
+  body.exporting-pdf .page{ box-shadow:none; }
+</style>
+</head>
+<body>
+
+<div class="toolbar">
+  <h1>📸 Relatório Fotográfico</h1>
+  <button class="btn no-print" id="btnNovo">Novo relatório</button>
+  <button class="btn no-print" id="btnAbrir">Abrir salvos</button>
+  <button class="btn no-print" id="btnLogos">Logos</button>
+  <div class="toolbar-spacer"></div>
+  <span class="status-text no-print" id="statusText">Conectando ao Firebase…</span>
+  <button class="btn primary no-print" id="btnSalvar">Salvar</button>
+  <button class="btn no-print" id="btnExportar">Exportar PDF</button>
+</div>
+
+<div class="pages-wrapper" id="pagesWrapper"></div>
+
+<input type="file" id="photoInput" accept="image/*" multiple style="display:none">
+<input type="file" id="logoInputWilson" accept="image/*" style="display:none">
+<input type="file" id="logoInputCsd" accept="image/*" style="display:none">
+
+<div class="modal-overlay no-print" id="modalAbrir" style="display:none">
+  <div class="modal">
+    <button class="modal-close" data-close="modalAbrir">✕</button>
+    <h2>Relatórios salvos (Firebase)</h2>
+    <div id="listaRelatorios"><div class="empty-msg">Carregando…</div></div>
+  </div>
+</div>
+
+<div class="modal-overlay no-print" id="modalLogos" style="display:none">
+  <div class="modal">
+    <button class="modal-close" data-close="modalLogos">✕</button>
+    <h2>Logos do cabeçalho</h2>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:-6px">A logo é aplicada e salva assim que você escolhe o arquivo — não precisa de um botão extra de salvar.</p>
+    <div class="logo-upload-row">
+      <div class="preview" id="previewWilson"><span style="font-size:10px;color:#999">sem logo</span></div>
+      <button class="btn" id="btnEscolherWilson">Escolher logo Wilson Sons</button>
+    </div>
+    <div class="logo-upload-row">
+      <div class="preview" id="previewCsd"><span style="font-size:10px;color:#999">sem logo</span></div>
+      <button class="btn" id="btnEscolherCsd">Escolher logo CSD / Belov / Carioca / ctc</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+<script>
+// ==================================================================
+// LÓGICA DO APP (script comum — roda sempre, mesmo se o Firebase abaixo
+// falhar ao carregar por bloqueio de rede/firewall). Fotos, legendas,
+// exportação em PDF funcionam independente da nuvem; salvar/abrir
+// dependem do Firebase conectar (ver bloco <script type="module"> no fim).
+// ==================================================================
+(function(){
+  "use strict";
+
+  const COLLECTION = "Relatório Fotográfico";
+  const CONFIG_DOC = "config/logos";
+  const PHOTOS_PER_PAGE = 6;
+
+  let dbApi = null;
+
+  const state = {
+    reportId: null,
+    nome: "",
+    obra: "TECON – FASE",
+    periodo: "Agosto de 2026",
+    identificacao: "WSF3 - Rev.00",
+    emitidoEm: new Date().toLocaleDateString("pt-BR"),
+    photos: [],           // {dataUrl, legenda}
+    logos: { wilson: null, csd: null },
+    dirty: false,
+  };
+
+  function setStatus(msg){ document.getElementById("statusText").textContent = msg; }
+  function markDirty(){ state.dirty = true; setStatus("Alterações não salvas"); }
+  function todayBR(){ return new Date().toLocaleDateString("pt-BR"); }
+  function slug(s){ return (s||"relatorio").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z0-9]+/g,"-").replace(/(^-|-$)/g,""); }
+
+  // ---------- compressão de imagem ----------
+  function compressImage(file, {maxWidth, quality, mime}){
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => { img.onerror = reject; img.onload = () => {
+        const scale = Math.min(1, maxWidth / img.width);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w; canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (mime === "image/jpeg"){ ctx.fillStyle = "#fff"; ctx.fillRect(0,0,w,h); }
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL(mime, quality));
+      }; img.src = reader.result; };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function compressPhotoUnderLimit(file){
+    let maxWidth = 1100, quality = 0.78;
+    for (let i = 0; i < 6; i++){
+      const dataUrl = await compressImage(file, {maxWidth, quality, mime:"image/jpeg"});
+      if (dataUrl.length < 700000) return dataUrl; // Firestore: 1 MiB por documento (margem de segurança)
+      if (quality > 0.4) quality -= 0.15; else maxWidth = Math.round(maxWidth * 0.8);
+    }
+    return compressImage(file, {maxWidth:500, quality:0.4, mime:"image/jpeg"});
+  }
+
+  async function compressLogo(file){
+    return compressImage(file, {maxWidth:360, quality:0.9, mime:"image/png"});
+  }
+
+  // ---------- render ----------
+  function chunk(arr, n){ const out=[]; for(let i=0;i<arr.length;i+=n) out.push(arr.slice(i,i+n)); return out; }
+  function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
+
+  function logoCellHtml(kind, dataUrl){
+    const img = dataUrl ? `<img src="${dataUrl}" alt="logo">` : `<span class="logo-placeholder">[LOGO ${kind==='wilson'?'WILSON SONS':'CSD · BELOV · CARIOCA · CTC'}]</span>`;
+    return `<div class="logo-box">${img}<button class="logo-edit-btn no-print" data-logo="${kind}">Alterar</button></div>`;
+  }
+
+  function render(){
+    const pages = chunk(state.photos, PHOTOS_PER_PAGE);
+    const pageGroups = pages.length ? pages : [[]];
+    const totalPages = pageGroups.length;
+    const wrapper = document.getElementById("pagesWrapper");
+    wrapper.innerHTML = pageGroups.map((photosOnPage, pageIdx) => {
+      const rows = [];
+      for (let i = 0; i < PHOTOS_PER_PAGE; i += 2){
+        const left = photosOnPage[i], right = photosOnPage[i+1];
+        const idxLeft = pageIdx*PHOTOS_PER_PAGE + i, idxRight = pageIdx*PHOTOS_PER_PAGE + i + 1;
+        if (!left && !right) continue;
+        rows.push(photoRowHtml(left, idxLeft, right, idxRight));
+      }
+      return `
+      <div class="page" data-page="${pageIdx}">
+        <table class="header-table">
+          <tr>
+            <td class="col-logo">${logoCellHtml('wilson', state.logos.wilson)}</td>
+            <td class="col-titulo"><div class="field-input" contenteditable="true" data-field="obra">${escapeAttr(state.obra)}</div></td>
+            <td class="col-info">
+              <span class="field-label">EMITIDO EM</span>
+              <div class="field-input" contenteditable="true" data-field="emitidoEm">${escapeAttr(state.emitidoEm)}</div>
+            </td>
+          </tr>
+          <tr>
+            <td class="col-logo">${logoCellHtml('csd', state.logos.csd)}</td>
+            <td class="col-titulo">RELATÓRIO (<div class="field-input" contenteditable="true" style="display:inline-block;width:auto;min-width:40px;max-width:85%;vertical-align:bottom;" data-field="periodo">${escapeAttr(state.periodo)}</div>)</td>
+            <td class="col-info">
+              <span class="field-label">Identificação</span>
+              <div class="field-input" contenteditable="true" data-field="identificacao">${escapeAttr(state.identificacao)}</div>
+            </td>
+          </tr>
+        </table>
+        ${pageIdx===0 ? '<h1 class="titulo-relatorio">RELATÓRIO FOTOGRÁFICO DA OBRA</h1>' : '<div style="height:6mm"></div>'}
+        <table class="photo-grid">${rows.join("")}</table>
+        ${pageIdx===totalPages-1 ? `<div class="no-print add-photo-row"><button class="btn primary" id="btnAddFoto">+ Adicionar foto</button></div>` : ''}
+        <div class="page-footer">CSD – Consórcio Santa Dulce &nbsp;·&nbsp; TECON – FASE &nbsp;·&nbsp; ${escapeAttr(state.identificacao)} &nbsp;·&nbsp; Página ${pageIdx+1} de ${totalPages}</div>
+      </div>`;
+    }).join("");
+    bindPageEvents();
+  }
+
+  function photoRowHtml(left, idxLeft, right, idxRight){
+    return `<tr>${photoCellHtml(left, idxLeft)}${photoCellHtml(right, idxRight)}</tr>
+            <tr>${captionCellHtml(left, idxLeft)}${captionCellHtml(right, idxRight)}</tr>`;
+  }
+
+  function photoCellHtml(photo, idx){
+    if (!photo) return `<td class="photo-cell"><span class="photo-empty">[espaço para foto ${String(idx+1).padStart(2,'0')}]</span></td>`;
+    const posX = photo.posX ?? 50, posY = photo.posY ?? 50;
+    return `<td class="photo-cell">
+      <img src="${photo.dataUrl}" alt="foto ${idx+1}" data-photo-img="${idx}" style="object-position:${posX}% ${posY}%">
+      <button class="photo-remove no-print" data-remove="${idx}" title="Remover">✕</button>
+      <div class="photo-drag-hint no-print">arraste para ajustar o enquadramento</div>
+    </td>`;
+  }
+
+  function captionCellHtml(photo, idx){
+    if (!photo) return `<td class="caption-cell"></td>`;
+    return `<td class="caption-cell">
+      <div class="field-input" contenteditable="true" data-caption="${idx}" data-placeholder="Legenda da foto ${idx+1}...">${escapeAttr(photo.legenda||'')}</div>
+    </td>`;
+  }
+
+  function escapeAttr(s){ return String(s==null?'':s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+  function bindPageEvents(){
+    document.querySelectorAll("[data-field]").forEach(el => {
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });
+      el.addEventListener("input", () => { state[el.dataset.field] = el.textContent; markDirty(); syncMirroredFields(el.dataset.field, el.textContent); });
+    });
+    document.querySelectorAll("[data-caption]").forEach(el => {
+      el.addEventListener("input", () => { state.photos[+el.dataset.caption].legenda = el.textContent; markDirty(); });
+    });
+    document.querySelectorAll("[data-remove]").forEach(el => {
+      el.addEventListener("click", () => { state.photos.splice(+el.dataset.remove, 1); markDirty(); render(); });
+    });
+    document.querySelectorAll("[data-photo-img]").forEach(img => {
+      let dragging = false, startX = 0, startY = 0, startPosX = 50, startPosY = 50;
+      const idx = +img.dataset.photoImg;
+      img.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        startX = e.clientX; startY = e.clientY;
+        startPosX = state.photos[idx].posX ?? 50;
+        startPosY = state.photos[idx].posY ?? 50;
+        img.setPointerCapture(e.pointerId);
+      });
+      img.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const rect = img.getBoundingClientRect();
+        const dx = e.clientX - startX, dy = e.clientY - startY;
+        const newPosX = clamp(startPosX - (dx / rect.width) * 100, 0, 100);
+        const newPosY = clamp(startPosY - (dy / rect.height) * 100, 0, 100);
+        state.photos[idx].posX = newPosX;
+        state.photos[idx].posY = newPosY;
+        img.style.objectPosition = `${newPosX}% ${newPosY}%`;
+      });
+      const endDrag = () => { if (dragging){ dragging = false; markDirty(); } };
+      img.addEventListener("pointerup", endDrag);
+      img.addEventListener("pointercancel", endDrag);
+    });
+    document.querySelectorAll("[data-logo]").forEach(el => {
+      el.addEventListener("click", () => {
+        if (el.dataset.logo === "wilson") document.getElementById("logoInputWilson").click();
+        else document.getElementById("logoInputCsd").click();
+      });
+    });
+    const addBtn = document.getElementById("btnAddFoto");
+    if (addBtn) addBtn.addEventListener("click", () => document.getElementById("photoInput").click());
+  }
+
+  function syncMirroredFields(field, value){
+    document.querySelectorAll(`[data-field="${field}"]`).forEach(el => { if (el.textContent !== value) el.textContent = value; });
+    if (field === "identificacao"){
+      document.querySelectorAll(".page-footer").forEach(f => {
+        f.innerHTML = f.innerHTML.replace(/·\s*[^·]*?\s*·\s*Página/, `· ${value} · Página`);
+      });
+    }
+  }
+
+  // ---------- fotos ----------
+  document.getElementById("photoInput").addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    setStatus("Processando fotos…");
+    for (const f of files){
+      try { const dataUrl = await compressPhotoUnderLimit(f); state.photos.push({dataUrl, legenda:""}); }
+      catch(err){ console.error(err); }
+    }
+    markDirty();
+    render();
+  });
+
+  async function applyLogo(kind, file){
+    setStatus("Carregando logo…");
+    try {
+      const dataUrl = await compressLogo(file);
+      state.logos[kind] = dataUrl;
+      render();
+      const previewEl = document.getElementById(kind === "wilson" ? "previewWilson" : "previewCsd");
+      if (previewEl) previewEl.innerHTML = `<img src="${dataUrl}">`;
+      if (dbApi){
+        await dbApi.doc(CONFIG_DOC).set({ ...state.logos, updatedAt: new Date().toISOString() });
+        setStatus("Logo atualizada e salva no Firebase");
+      } else {
+        setStatus("Logo aplicada localmente — ainda não conectado ao Firebase para salvar de forma permanente");
+      }
+    } catch(err){
+      console.error(err);
+      alert("Erro ao carregar/salvar a logo: " + firebaseErrorMessage(err));
+      setStatus("Erro ao carregar logo");
+    }
+  }
+  document.getElementById("logoInputWilson").addEventListener("change", (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (f) applyLogo("wilson", f);
+  });
+  document.getElementById("logoInputCsd").addEventListener("change", (e) => {
+    const f = e.target.files[0]; e.target.value = ""; if (f) applyLogo("csd", f);
+  });
+
+  // ---------- modais ----------
+  function openModal(id){ document.getElementById(id).style.display = "flex"; }
+  function closeModal(id){ document.getElementById(id).style.display = "none"; }
+  document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", () => closeModal(el.dataset.close)));
+
+  document.getElementById("btnLogos").addEventListener("click", () => {
+    document.getElementById("previewWilson").innerHTML = state.logos.wilson ? `<img src="${state.logos.wilson}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
+    document.getElementById("previewCsd").innerHTML = state.logos.csd ? `<img src="${state.logos.csd}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
+    openModal("modalLogos");
+  });
+  document.getElementById("btnEscolherWilson").addEventListener("click", () => document.getElementById("logoInputWilson").click());
+  document.getElementById("btnEscolherCsd").addEventListener("click", () => document.getElementById("logoInputCsd").click());
+
+  document.getElementById("btnNovo").addEventListener("click", () => {
+    if (state.dirty && !confirm("Há alterações não salvas. Criar um novo relatório mesmo assim?")) return;
+    state.reportId = null; state.nome = "";
+    state.obra = "TECON – FASE"; state.periodo = ""; state.identificacao = ""; state.emitidoEm = todayBR();
+    state.photos = []; state.dirty = false;
+    setStatus("Novo relatório"); render();
+  });
+
+  document.getElementById("btnAbrir").addEventListener("click", async () => {
+    openModal("modalAbrir");
+    const listEl = document.getElementById("listaRelatorios");
+    listEl.innerHTML = `<div class="empty-msg">Carregando…</div>`;
+    if (!dbApi){ listEl.innerHTML = `<div class="empty-msg">Sem conexão com o Firebase ainda. Veja a mensagem de status no topo da página.</div>`; return; }
+    try {
+      const snap = await dbApi.collection(COLLECTION).orderBy("updatedAt","desc").limit(50).get();
+      if (snap.empty){ listEl.innerHTML = `<div class="empty-msg">Nenhum relatório salvo ainda.</div>`; return; }
+      listEl.innerHTML = "";
+      snap.docs.forEach(d => listEl.appendChild(reportRow(d.id, d.data())));
+    } catch(err){ listEl.innerHTML = `<div class="empty-msg">Erro ao carregar do Firebase: ${firebaseErrorMessage(err)}</div>`; }
+  });
+
+  function reportRow(id, data){
+    const row = document.createElement("div");
+    row.className = "report-row";
+    const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString("pt-BR") : "";
+    row.innerHTML = `
+      <input type="text" value="${escapeAttr(data.nome||'(sem nome)')}" data-rename="${id}">
+      <span class="meta">${escapeAttr(data.periodo||'')}</span>
+      <span class="meta">${dt}</span>
+      <button class="btn" data-open="${id}">Abrir</button>
+      <button class="btn danger" data-del="${id}">Excluir</button>
+    `;
+    row.querySelector("[data-rename]").addEventListener("change", async (e) => {
+      try { await dbApi.doc(`${COLLECTION}/${id}`).update({ nome: e.target.value }); }
+      catch(err){ alert("Não foi possível renomear: " + firebaseErrorMessage(err)); }
+    });
+    row.querySelector("[data-open]").addEventListener("click", () => openReport(id));
+    row.querySelector("[data-del]").addEventListener("click", () => deleteReport(id, row));
+    return row;
+  }
+
+  async function openReport(id){
+    if (state.dirty && !confirm("Há alterações não salvas. Abrir outro relatório mesmo assim?")) return;
+    setStatus("Abrindo…");
+    try {
+      const snap = await dbApi.doc(`${COLLECTION}/${id}`).get();
+      if (!snap.exists){ alert("Relatório não encontrado."); return; }
+      const data = snap.data();
+      const fotosSnap = await dbApi.collection(`${COLLECTION}/${id}/fotos`).orderBy("ordem").get();
+      state.reportId = id;
+      state.nome = data.nome || "";
+      state.obra = data.obra || "TECON – FASE";
+      state.periodo = data.periodo || "";
+      state.identificacao = data.identificacao || "";
+      state.emitidoEm = data.emitidoEm || todayBR();
+      state.photos = fotosSnap.docs.map(d => ({ dataUrl: d.data().dataUrl, legenda: d.data().legenda || "", posX: d.data().posX ?? 50, posY: d.data().posY ?? 50 }));
+      state.dirty = false;
+      closeModal("modalAbrir");
+      render();
+      setStatus("Relatório aberto (Firebase)");
+    } catch(err){ alert("Erro ao abrir: " + firebaseErrorMessage(err)); setStatus("Erro ao abrir"); }
+  }
+
+  async function deleteReport(id, rowEl){
+    if (!confirm("Excluir este relatório e todas as suas fotos? Essa ação não pode ser desfeita.")) return;
+    try {
+      const fotosSnap = await dbApi.collection(`${COLLECTION}/${id}/fotos`).get();
+      for (const d of fotosSnap.docs) await dbApi.doc(`${COLLECTION}/${id}/fotos/${d.id}`).delete();
+      await dbApi.doc(`${COLLECTION}/${id}`).delete();
+      rowEl.remove();
+      if (state.reportId === id){ state.reportId = null; }
+    } catch(err){ alert("Erro ao excluir: " + firebaseErrorMessage(err)); }
+  }
+
+  // ---------- salvar ----------
+  document.getElementById("btnSalvar").addEventListener("click", async () => {
+    if (!dbApi){ alert("Sem conexão com o Firebase ainda — não é possível salvar agora. Veja a mensagem de status no topo."); return; }
+    let nome = state.nome;
+    if (!nome){ nome = prompt("Nome para este relatório:", `Relatório Fotográfico - ${state.periodo || todayBR()}`); if (!nome) return; state.nome = nome; }
+    setStatus("Salvando no Firebase…");
+    document.getElementById("btnSalvar").disabled = true;
+    try {
+      const payload = {
+        nome: state.nome, obra: state.obra, periodo: state.periodo,
+        identificacao: state.identificacao, emitidoEm: state.emitidoEm,
+        photoCount: state.photos.length, updatedAt: new Date().toISOString(),
+      };
+      let id = state.reportId;
+      if (!id){
+        payload.createdAt = payload.updatedAt;
+        const ref = await dbApi.collection(COLLECTION).add(payload);
+        id = ref.id; state.reportId = id;
+      } else {
+        await dbApi.doc(`${COLLECTION}/${id}`).update(payload);
+      }
+      const existing = await dbApi.collection(`${COLLECTION}/${id}/fotos`).get();
+      for (const d of existing.docs) await dbApi.doc(`${COLLECTION}/${id}/fotos/${d.id}`).delete();
+      let ordem = 0;
+      for (const p of state.photos){
+        await dbApi.collection(`${COLLECTION}/${id}/fotos`).add({ dataUrl: p.dataUrl, legenda: p.legenda || "", posX: p.posX ?? 50, posY: p.posY ?? 50, ordem: ordem++ });
+      }
+      state.dirty = false;
+      setStatus("Salvo no Firebase às " + new Date().toLocaleTimeString("pt-BR"));
+    } catch(err){
+      alert("Erro ao salvar no Firebase: " + firebaseErrorMessage(err));
+      setStatus("Erro ao salvar");
+    } finally {
+      document.getElementById("btnSalvar").disabled = false;
+    }
+  });
+
+  // ---------- exportar PDF ----------
+  // html2canvas não respeita corretamente object-fit/object-position em <img>, então antes de
+  // capturar a página "assamos" (recortamos de verdade, num canvas) cada foto no exato enquadramento
+  // que o usuário ajustou — assim a exportação fica igual ao que aparece na tela, sem esticar.
+  function loadImage(src){
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
+  async function bakeCroppedImage(photo, boxWidthPx, boxHeightPx){
+    const img = await loadImage(photo.dataUrl);
+    const w = Math.max(1, Math.round(boxWidthPx));
+    const h = Math.max(1, Math.round(boxHeightPx));
+    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    const drawW = img.naturalWidth * scale, drawH = img.naturalHeight * scale;
+    const posX = photo.posX ?? 50, posY = photo.posY ?? 50;
+    const offsetX = (w - drawW) * (posX / 100);
+    const offsetY = (h - drawH) * (posY / 100);
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img, offsetX, offsetY, drawW, drawH);
+    return canvas.toDataURL("image/jpeg", 0.92);
+  }
+
+  async function buildExportClone(pageEl){
+    const liveImgs = Array.from(pageEl.querySelectorAll("img[data-photo-img]"));
+    const sizes = liveImgs.map(el => el.getBoundingClientRect());
+    const clone = pageEl.cloneNode(true);
+    clone.style.position = "fixed";
+    clone.style.left = "-10000px";
+    clone.style.top = "0";
+    clone.style.margin = "0";
+    clone.style.boxShadow = "none";
+    const cloneImgs = Array.from(clone.querySelectorAll("img[data-photo-img]"));
+    for (let i = 0; i < cloneImgs.length; i++){
+      const idx = +cloneImgs[i].dataset.photoImg;
+      const photo = state.photos[idx];
+      const rect = sizes[i];
+      if (!photo || !rect || !rect.width || !rect.height) continue;
+      try {
+        const baked = await bakeCroppedImage(photo, rect.width * 2, rect.height * 2);
+        cloneImgs[i].src = baked;
+      } catch(err){ console.error("Erro ao preparar foto para PDF:", err); }
+    }
+    document.body.appendChild(clone);
+    return clone;
+  }
+
+  document.getElementById("btnExportar").addEventListener("click", async () => {
+    const btn = document.getElementById("btnExportar");
+    btn.disabled = true; setStatus("Gerando PDF…");
+    document.body.classList.add("exporting-pdf");
+    try {
+      const { jsPDF } = window.jspdf;
+      const pages = Array.from(document.querySelectorAll(".page"));
+      const pdf = new jsPDF({ unit: "mm", format: "a4" });
+      for (let i = 0; i < pages.length; i++){
+        const clone = await buildExportClone(pages[i]);
+        const canvas = await html2canvas(clone, { scale: 2, useCORS: true, backgroundColor: "#ffffff" });
+        document.body.removeChild(clone);
+        const imgData = canvas.toDataURL("image/jpeg", 0.92);
+        if (i > 0) pdf.addPage();
+        pdf.addImage(imgData, "JPEG", 0, 0, 210, 297);
+      }
+      const blob = pdf.output("blob");
+      const filename = `relatorio-fotografico-${slug(state.periodo || 'obra')}.pdf`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+      setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 500);
+      setStatus("PDF gerado (download do navegador)");
+    } catch(err){
+      alert("Erro ao gerar PDF: " + (err && err.message ? err.message : err));
+      setStatus("Erro ao gerar PDF");
+    } finally {
+      document.body.classList.remove("exporting-pdf");
+      btn.disabled = false;
+    }
+  });
+
+  function firebaseErrorMessage(err){
+    if (!err) return "erro desconhecido";
+    const code = err.code ? ` [${err.code}]` : "";
+    if (err.code === "permission-denied") return `permissão negada pelas regras do Firestore${code} — ajuste as regras de segurança do projeto para permitir leitura/escrita de usuários autenticados (veja instruções que a CTC te passou).`;
+    if (err.code === "unavailable") return `Firestore não respondeu${code} — verifique sua conexão e tente de novo.`;
+    return (err.message || String(err)) + code;
+  }
+
+  // ---------- ponte com o módulo do Firebase (definido no <script type="module"> no fim do arquivo) ----------
+  // Se o Firebase carregar e autenticar com sucesso, ele chama window.__reportApp.setDbApi(adapter).
+  // Se o módulo do Firebase nem chegar a carregar (bloqueio de rede/firewall), o app continua
+  // funcionando normalmente para montar o relatório — só "Salvar"/"Abrir salvos" ficam indisponíveis.
+  window.__reportApp = {
+    setDbApi(api){
+      dbApi = api;
+      setStatus("Conectado ao Firebase");
+      if (dbApi){
+        dbApi.doc(CONFIG_DOC).get().then(snap => {
+          if (snap.exists){
+            const data = snap.data();
+            state.logos.wilson = data.wilson || null;
+            state.logos.csd = data.csd || null;
+            render();
+          }
+        }).catch(err => console.error("Erro ao ler logos:", err));
+      }
+    },
+    setStatus,
+  };
+
+  render();
+  setTimeout(() => {
+    if (!dbApi) setStatus("Não foi possível conectar ao Firebase (verifique a rede ou se algo está bloqueando gstatic.com/firebase). O relatório continua editável normalmente.");
+  }, 9000);
+})();
+</script>
+
+<script type="module">
+// ==================================================================
+// CONEXÃO COM O FIREBASE — só isso depende de rede externa (gstatic.com).
+// Se este bloco falhar, o restante do app (acima) continua funcionando.
+// ==================================================================
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-app.js";
+import { getAnalytics, isSupported as analyticsIsSupported } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-analytics.js";
+import {
+  getFirestore, doc, setDoc, updateDoc, deleteDoc, getDoc,
+  collection, addDoc, getDocs, query, where, orderBy, limit
+} from "https://www.gstatic.com/firebasejs/12.18.0/firebase-firestore.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/12.18.0/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCk1hdv3h8A2gDOcaZDRuRtceDiG2bvXOc",
+  authDomain: "kz-planejamento-e-custos.firebaseapp.com",
+  projectId: "kz-planejamento-e-custos",
+  storageBucket: "kz-planejamento-e-custos.firebasestorage.app",
+  messagingSenderId: "755715307647",
+  appId: "1:755715307647:web:6573d0437b23b880bae74a",
+  measurementId: "G-YD64M53C0S"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const firestoreDb = getFirestore(firebaseApp);
+const firebaseAuth = getAuth(firebaseApp);
+
+// Analytics é opcional e não guarda os dados do relatório (isso é o Firestore, acima) —
+// só registra uso da página. Carregado com segurança: alguns navegadores/bloqueadores
+// de anúncio não suportam, então isSupported() evita erro nesses casos.
+analyticsIsSupported().then((ok) => { if (ok) getAnalytics(firebaseApp); }).catch(() => {});
+
+function wrapDoc(ref){
+  return {
+    id: ref.id, path: ref.path,
+    get: async () => { const s = await getDoc(ref); return { id: s.id, exists: s.exists(), data: () => s.data() }; },
+    set: (data) => setDoc(ref, data),
+    update: (data) => updateDoc(ref, data),
+    delete: () => deleteDoc(ref),
+    collection: (sub) => wrapCollection(collection(ref, sub)),
+  };
+}
+function wrapCollection(colRef){
+  const constraints = [];
+  const api = {
+    path: colRef.path,
+    doc: (id) => wrapDoc(id ? doc(colRef, id) : doc(colRef)),
+    add: async (data) => wrapDoc(await addDoc(colRef, data)),
+    where(f,o,v){ constraints.push(where(f,o,v)); return api; },
+    orderBy(f,d){ constraints.push(orderBy(f, d || "asc")); return api; },
+    limit(n){ constraints.push(limit(n)); return api; },
+    get: async () => {
+      const qy = constraints.length ? query(colRef, ...constraints) : colRef;
+      const snap = await getDocs(qy);
+      const docs = snap.docs.map(d => ({ id: d.id, exists: true, data: () => d.data() }));
+      return { docs, size: docs.length, empty: docs.length === 0 };
+    },
+  };
+  return api;
+}
+
+(async function initFirebase(){
+  try {
+    await signInAnonymously(firebaseAuth);
+  } catch(err){
+    console.error("Firebase auth error:", err);
+    const code = err && err.code ? ` [${err.code}]` : "";
+    const hint = (err && (err.code === "auth/operation-not-allowed" || err.code === "auth/admin-restricted-operation"))
+      ? "ative o método de login \"Anônimo\" em Firebase Console > Authentication > Sign-in method" + code
+      : ((err && err.message) || String(err)) + code;
+    window.__reportApp.setStatus("Erro ao conectar ao Firebase: " + hint);
+    return;
+  }
+  const adapter = {
+    doc: (path) => wrapDoc(doc(firestoreDb, path)),
+    collection: (path) => wrapCollection(collection(firestoreDb, path)),
+  };
+  window.__reportApp.setDbApi(adapter);
+})();
+</script>
+</body>
+</html>
