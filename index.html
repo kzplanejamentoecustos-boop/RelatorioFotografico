@@ -251,7 +251,12 @@
   function chunk(arr, n){ const out=[]; for(let i=0;i<arr.length;i+=n) out.push(arr.slice(i,i+n)); return out; }
   function clamp(v, min, max){ return Math.max(min, Math.min(max, v)); }
 
-  function logoCellHtml(kind, dataUrl){
+  // Só imagem embutida (data:image em base64), que é o que este app grava. Qualquer outro conteúdo é ignorado.
+  function imagemSegura(v){ return (typeof v === "string" && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+\/=]+$/i.test(v)) ? v : ""; }
+  function percentual(v){ const n = Number(v ?? 50); return Number.isFinite(n) ? clamp(n, 0, 100) : 50; }
+
+  function logoCellHtml(kind, valor){
+    const dataUrl = imagemSegura(valor);
     const img = dataUrl ? `<img src="${dataUrl}" alt="logo">` : `<span class="logo-placeholder">[LOGO ${kind==='wilson'?'WILSON SONS':'CSD · BELOV · CARIOCA · CTC'}]</span>`;
     return `<div class="logo-box">${img}<button class="logo-edit-btn no-print" data-logo="${kind}">Alterar</button></div>`;
   }
@@ -305,9 +310,9 @@
 
   function photoCellHtml(photo, idx){
     if (!photo) return `<td class="photo-cell"><span class="photo-empty">[espaço para foto ${String(idx+1).padStart(2,'0')}]</span></td>`;
-    const posX = photo.posX ?? 50, posY = photo.posY ?? 50;
+    const posX = percentual(photo.posX), posY = percentual(photo.posY);
     return `<td class="photo-cell">
-      <img src="${photo.dataUrl}" alt="foto ${idx+1}" data-photo-img="${idx}" style="object-position:${posX}% ${posY}%">
+      <img src="${imagemSegura(photo.dataUrl)}" alt="foto ${idx+1}" data-photo-img="${idx}" style="object-position:${posX}% ${posY}%">
       <button class="photo-remove no-print" data-remove="${idx}" title="Remover">✕</button>
       <div class="photo-drag-hint no-print">arraste para ajustar o enquadramento</div>
     </td>`;
@@ -320,7 +325,7 @@
     </td>`;
   }
 
-  function escapeAttr(s){ return String(s==null?'':s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function escapeAttr(s){ return String(s==null?'':s).replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/'/g,"&#39;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 
   function bindPageEvents(){
     document.querySelectorAll("[data-field]").forEach(el => {
@@ -371,7 +376,7 @@
     document.querySelectorAll(`[data-field="${field}"]`).forEach(el => { if (el.textContent !== value) el.textContent = value; });
     if (field === "identificacao"){
       document.querySelectorAll(".page-footer").forEach(f => {
-        f.innerHTML = f.innerHTML.replace(/·\s*[^·]*?\s*·\s*Página/, `· ${value} · Página`);
+        f.innerHTML = f.innerHTML.replace(/·\s*[^·]*?\s*·\s*Página/, () => `· ${escapeAttr(value)} · Página`);
       });
     }
   }
@@ -397,7 +402,7 @@
       state.logos[kind] = dataUrl;
       render();
       const previewEl = document.getElementById(kind === "wilson" ? "previewWilson" : "previewCsd");
-      if (previewEl) previewEl.innerHTML = `<img src="${dataUrl}">`;
+      if (previewEl) previewEl.innerHTML = `<img src="${imagemSegura(dataUrl)}">`;
       if (dbApi){
         await dbApi.doc(CONFIG_DOC).set({ ...state.logos, updatedAt: new Date().toISOString() });
         setStatus("Logo atualizada e salva no Firebase");
@@ -423,8 +428,8 @@
   document.querySelectorAll("[data-close]").forEach(el => el.addEventListener("click", () => closeModal(el.dataset.close)));
 
   document.getElementById("btnLogos").addEventListener("click", () => {
-    document.getElementById("previewWilson").innerHTML = state.logos.wilson ? `<img src="${state.logos.wilson}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
-    document.getElementById("previewCsd").innerHTML = state.logos.csd ? `<img src="${state.logos.csd}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
+    document.getElementById("previewWilson").innerHTML = imagemSegura(state.logos.wilson) ? `<img src="${imagemSegura(state.logos.wilson)}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
+    document.getElementById("previewCsd").innerHTML = imagemSegura(state.logos.csd) ? `<img src="${imagemSegura(state.logos.csd)}">` : `<span style="font-size:10px;color:#999">sem logo</span>`;
     openModal("modalLogos");
   });
   document.getElementById("btnEscolherWilson").addEventListener("click", () => document.getElementById("logoInputWilson").click());
@@ -448,7 +453,7 @@
       if (snap.empty){ listEl.innerHTML = `<div class="empty-msg">Nenhum relatório salvo ainda.</div>`; return; }
       listEl.innerHTML = "";
       snap.docs.forEach(d => listEl.appendChild(reportRow(d.id, d.data())));
-    } catch(err){ listEl.innerHTML = `<div class="empty-msg">Erro ao carregar do Firebase: ${firebaseErrorMessage(err)}</div>`; }
+    } catch(err){ listEl.innerHTML = `<div class="empty-msg">Erro ao carregar do Firebase: ${escapeAttr(firebaseErrorMessage(err))}</div>`; }
   });
 
   function reportRow(id, data){
@@ -456,11 +461,11 @@
     row.className = "report-row";
     const dt = data.updatedAt ? new Date(data.updatedAt).toLocaleString("pt-BR") : "";
     row.innerHTML = `
-      <input type="text" value="${escapeAttr(data.nome||'(sem nome)')}" data-rename="${id}">
+      <input type="text" value="${escapeAttr(data.nome||'(sem nome)')}" data-rename="${escapeAttr(id)}">
       <span class="meta">${escapeAttr(data.periodo||'')}</span>
       <span class="meta">${dt}</span>
-      <button class="btn" data-open="${id}">Abrir</button>
-      <button class="btn danger" data-del="${id}">Excluir</button>
+      <button class="btn" data-open="${escapeAttr(id)}">Abrir</button>
+      <button class="btn danger" data-del="${escapeAttr(id)}">Excluir</button>
     `;
     row.querySelector("[data-rename]").addEventListener("change", async (e) => {
       try { await dbApi.doc(`${COLLECTION}/${id}`).update({ nome: e.target.value }); }
@@ -485,7 +490,7 @@
       state.periodo = data.periodo || "";
       state.identificacao = data.identificacao || "";
       state.emitidoEm = data.emitidoEm || todayBR();
-      state.photos = fotosSnap.docs.map(d => ({ dataUrl: d.data().dataUrl, legenda: d.data().legenda || "", posX: d.data().posX ?? 50, posY: d.data().posY ?? 50 }));
+      state.photos = fotosSnap.docs.map(d => ({ dataUrl: imagemSegura(d.data().dataUrl), legenda: d.data().legenda || "", posX: percentual(d.data().posX), posY: percentual(d.data().posY) }));
       state.dirty = false;
       closeModal("modalAbrir");
       render();
@@ -560,7 +565,7 @@
     const h = Math.max(1, Math.round(boxHeightPx));
     const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
     const drawW = img.naturalWidth * scale, drawH = img.naturalHeight * scale;
-    const posX = photo.posX ?? 50, posY = photo.posY ?? 50;
+    const posX = percentual(photo.posX), posY = percentual(photo.posY);
     const offsetX = (w - drawW) * (posX / 100);
     const offsetY = (h - drawH) * (posY / 100);
     const canvas = document.createElement("canvas");
@@ -646,8 +651,8 @@
         dbApi.doc(CONFIG_DOC).get().then(snap => {
           if (snap.exists){
             const data = snap.data();
-            state.logos.wilson = data.wilson || null;
-            state.logos.csd = data.csd || null;
+            state.logos.wilson = imagemSegura(data.wilson) || null;
+            state.logos.csd = imagemSegura(data.csd) || null;
             render();
           }
         }).catch(err => console.error("Erro ao ler logos:", err));
